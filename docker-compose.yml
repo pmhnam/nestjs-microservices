@@ -1,0 +1,23 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    container_name: rabbit-local
+    hostname: rabbit-local
+    environment:
+      RABBITMQ_DEFAULT_USER: dev
+      RABBITMQ_DEFAULT_PASS: devpass
+      RABBITMQ_DEFAULT_VHOST: dev
+    ports:
+      - '5672:5672' # AMQP
+      - '15672:15672' # Management UI
+      # - '15692:15692' # (tuỳ chọn) Prometheus /metrics nếu cần
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD-SHELL', 'rabbitmq-diagnostics -q ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  rabbitmq_data:
