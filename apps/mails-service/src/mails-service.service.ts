@@ -12,6 +12,5 @@ export class MailsServiceService {
     const msg = context.getMessage() as Message;
     ch.ack(msg);
     console.log('send email to', email);
-    console.log('msg', msg);
   }
 }

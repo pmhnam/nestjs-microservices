@@ -72,7 +72,8 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
   ) {
     const exchange =
       this.config.get<string>('RMQ_EVENTS_EXCHANGE') ?? 'events.topic';
-    const body = Buffer.from(JSON.stringify(payload));
+    const msg = { pattern: routingKey, data: payload };
+    const body = Buffer.from(JSON.stringify(msg));
     const messageId = opts?.messageId ?? randomUUID();
 
     await this.ch.publish(exchange, routingKey, body, {

@@ -1,49 +1,72 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AUTH_EXCHANGE_TOPIC_NAME } from '../rabbitmq/token';
 import amqp from 'amqp-connection-manager';
-import {
-  AUTH_EXCHANGE_FANOUT_NAME,
-  EMAIL_AUTH_QUEUE,
-  SMS_AUTH_QUEUE,
-} from '../rabbitmq/token';
+import { Channel } from 'amqplib';
 
 @Injectable()
 export class RabbitMQTopologyService implements OnModuleInit {
   private logger = new Logger(RabbitMQTopologyService.name);
   constructor(private readonly configService: ConfigService) {}
 
-  async onModuleInit() {
-    await this.setup();
+  onModuleInit() {
+    this.setup();
   }
 
-  private async setup() {
+  private setup() {
     try {
-      const rabbitMqUrl = this.configService.get<string>('RMQ_URLS');
+      const rmqUrl =
+        this.configService.get<string>('RMQ_URLS') ??
+        'amqp://guest:guest@localhost:5672/dev';
+      const urls = rmqUrl.split(',').map((url) => url.trim());
+
       // Setup RabbitMQ connection and channels here
+      const connection = amqp.connect(urls);
+      connection.createChannel({
+        name: 'auth-service-topology-setup-channel',
+        setup: async (ch: Channel) => {
+          this.logger.log('🔌 Setting up RabbitMQ channel...');
 
-      const connection = await amqp.connect(rabbitMqUrl);
-      const channel = await connection.createChannel();
+          const exchangeName = AUTH_EXCHANGE_TOPIC_NAME;
+          await ch.assertExchange(exchangeName, 'topic', {
+            durable: true,
+          });
+          this.logger.log(`Exchange '${exchangeName}' created.`);
 
-      const exchangeName = AUTH_EXCHANGE_FANOUT_NAME;
-      await channel.assertExchange('events.topic', 'topic', { durable: true });
-      this.logger.log(`Exchange '${exchangeName}' created.`);
+          this.logger.log('🎯 RabbitMQ topology setup completed successfully!');
+          return ch;
+        },
+      });
 
-      // const emailQueue = EMAIL_AUTH_QUEUE;
-      // const smsQueue = SMS_AUTH_QUEUE;
-      // await channel.assertQueue(emailQueue, { durable: true });
-      // await channel.assertQueue(smsQueue, { durable: true });
-      // this.logger.log(`Queues '${emailQueue}' and '${smsQueue}' created.`);
+      // Listen for connection events
+      connection.on('connect', () => {
+        this.logger.log('✅ RabbitMQ connection established');
+      });
 
-      // await channel.bindQueue(emailQueue, exchangeName, '');
-      // await channel.bindQueue(smsQueue, exchangeName, '');
-      // this.logger.log(
-      //   `Queues '${emailQueue}' and '${smsQueue}' bound to exchange '${exchangeName}'.`,
-      // );
+      connection.on('disconnect', (err: Error) => {
+        this.logger.warn('⚠️ RabbitMQ connection lost', err?.message);
+      });
 
-      await channel.close();
-      await connection.close();
-    } catch (error) {
-      this.logger.error('Error setting up RabbitMQ topology', error);
+      connection.on('connectFailed', (err: Error) => {
+        this.logger.error('❌ RabbitMQ connection failed', err?.message);
+      });
+
+      // Auto-close connection sau khi setup (optional)
+      setTimeout(() => {
+        connection.close().catch((closeError: Error) => {
+          this.logger.warn(
+            '⚠️ Error closing RabbitMQ connection',
+            closeError?.message,
+          );
+        });
+        this.logger.log('🔌 RabbitMQ topology connection closed');
+      }, 5000);
+    } catch (error: unknown) {
+      this.logger.error(
+        '❌ Error setting up RabbitMQ topology',
+        (error as Error)?.stack || (error as Error)?.message || error,
+      );
+      throw error;
     }
   }
 }
