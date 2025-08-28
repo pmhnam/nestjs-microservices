@@ -69,7 +69,7 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
       messageId?: string;
       persistent?: boolean;
     },
-  ) {
+  ): Promise<void> {
     const exchange =
       this.config.get<string>('RMQ_EVENTS_EXCHANGE') ?? 'events.topic';
     const msg = { pattern: routingKey, data: payload };
