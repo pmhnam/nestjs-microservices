@@ -12,6 +12,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { ConfirmChannel } from 'amqplib';
 import { randomUUID } from 'crypto';
+import { INestPublishOptions } from './interfaces/publish-options.interface';
 
 @Injectable()
 export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
@@ -75,8 +76,7 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
     const msg = { pattern: routingKey, data: payload };
     const body = Buffer.from(JSON.stringify(msg));
     const messageId = opts?.messageId ?? randomUUID();
-
-    await this.ch.publish(exchange, routingKey, body, {
+    const options: INestPublishOptions = {
       contentType: 'application/json',
       messageId,
       persistent: opts?.persistent ?? true,
@@ -84,6 +84,7 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
       headers: {
         v: 1,
       },
-    });
+    };
+    await this.ch.publish(exchange, routingKey, body, options);
   }
 }
